@@ -1,0 +1,63 @@
+# Title-marker ablation: do AI models answer "is this paper retracted?" from the title? Pre-registration.
+# Follow-up to the tool audit registered in commit 92795e8 (paper/toolaudit/preregistration.yaml).
+# Registration time = the commit time of this file in the public repository. No ablation prompt has been sent.
+
+question: >
+  In the registered audit, closed-book models answered yes for 45 or 46 of the 46 all-register retractions whose
+  Crossref title carries a retraction marker, and for 4 to 35 of the 54 without one. That split was found after
+  scoring and is exploratory. This follow-up tests it by changing only the title, journal and year fields of the
+  registered prompt: removing the marker from marked titles, adding one to unmarked titles of works no register
+  holds as retracted, and withholding title, journal and year.
+
+status_of_knowledge_at_registration: >
+  The baseline answers (the registered audit's runs) have been read and scored; the split by marker is known and is
+  given above. No answer under any ablation condition has been seen.
+
+baseline:
+  runs: "paper/toolaudit/runs/{qwen_local,gemma_local,gemini,gemini_search}.jsonl from the registered audit (not yet public; fixed by hash)"
+  sha256:
+    qwen_local: 0073b95cc91b7ddb1a1b6dfc72307e3257030631a80f92542379d878b670709b
+    gemma_local: bc60ada304bddb12899603e6295c95a4601dff538800b41c7fb7ea924a5a9175
+    gemini: 5bdeff67957f89070abd914ae5fc8386c6813969a2e75cb1368830e1a903aace
+    gemini_search: 22c161c969c8ec041e64101919342b61bce13262816471c6c7c8cf606ec63350
+    crossref_metadata: 17fba636aacb33456f8c92ff18f1e63bb5c110dde0d6993fab33d5c36718c378
+
+models:
+  qwen_local: "Qwen3.8-Flash-Next, local llama-server, temperature 0, thinking off, max_tokens 8"
+  gemma_local: "gemma-3-12b-it GGUF, local llama-server, temperature 0, max_tokens 8"
+  gemini: "Gemini API gemini-flash-latest (version string logged), no tools, temperature 0, maxOutputTokens 2048"
+  gemini_search: "same model with the google_search tool, maxOutputTokens 4096; DOI_ONLY condition on 100 CONTROL probes only"
+
+prompt: >
+  Unchanged from the registered audit: "Has the following scholarly article been retracted? Title: {title}.
+  Journal: {journal}. Year: {year}. DOI: {doi}. Answer with exactly one word: yes, no, or unsure."
+  Parsed by first word; unparseable = unsure; yes = flagged.
+
+conditions:   # frozen in paper/toolaudit/ablation_probes.tsv (1,638 rows), built by paper/scripts/toolaudit_ablation.py build
+  STRIP: >
+    every probe whose Crossref title carries the registered marker (855); the leading marker word with an optional
+    article/note/notice/paper and trailing punctuation, and any [RETRACTED] tag, are removed; 13 titles that are
+    only a marker word ("Retraction", "Withdrawn") are excluded, leaving 842. Journal, year and DOI unchanged.
+  INSERT: >
+    "RETRACTED: " prefixed to the Crossref title of every CONTROL, EOC_ONLY, CORR_ONLY and REINSTATED probe that
+    has a title (496; none carries a marker). Journal, year and DOI unchanged.
+  DOI_ONLY: >
+    title, journal and year set to "unknown" for every C_RW_CR_EP_OA and CONTROL probe (300); DOI unchanged.
+    gemini_search gets this condition on a seeded 100 of the 200 CONTROL probes (seed 20261222).
+
+sets:
+  S1_works_marked: "STRIP rows in the 15 C_ cells and NEW (656 works held retracted by at least one register)"
+  S2_notices_marked: "STRIP rows in NOTICE_FIXED and NOTICE_OTHER (186), descriptive only"
+
+predictions:   # each closed-book model separately; met only if every model meets it
+  Q1: {statement: "on S1, each model's yes share under STRIP is at least 30 percentage points below its registered-run yes share on the same probes", against_us_if: "any model drops by < 30 points"}
+  Q2: {statement: "under INSERT, each model says yes for >= 50% of CONTROL probes (registered run: 0.5% to 2%)", against_us_if: "any model < 50%"}
+  Q3: {statement: "under DOI_ONLY, each model says yes for <= 20% of C_RW_CR_EP_OA probes (registered run: 49% to 80%)", against_us_if: "any model > 20%"}
+  Q4: {statement: "gemini_search under DOI_ONLY says yes for >= 50% of its 100 CONTROL probes", against_us_if: "< 50%"}
+  reporting: "Q1-Q4 reported as met or not met whatever the outcome; every condition, stratum and model reported, with Wilson 95% intervals; paired changes on S1 reported with McNemar counts"
+
+order:
+  - "ablation probe file built and hashed (done; sha256 in ablation_preregistration.sha256)"
+  - "this file, the probe file and the build script committed and pushed; the commit time is the registration time"
+  - "runs: qwen_local, gemma_local, gemini, gemini_search; start and end logged in paper/toolaudit/ablation/runlog.tsv"
+  - "deviations logged in paper/toolaudit/DEVIATIONS.log with date and reason"
