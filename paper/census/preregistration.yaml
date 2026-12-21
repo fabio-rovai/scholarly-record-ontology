@@ -1,0 +1,132 @@
+# Census of retraction studies exposed to the update-to misreading
+# Pre-registration. Written 2026-12-20, before any candidate study was screened.
+# The SHA-256 of this file is recorded in census/preregistration.sha256.
+# Changes after the timestamp go to census/DEVIATIONS.log with a date and a reason; this file is never edited.
+
+version: 1
+written: 2026-12-20
+authors: [Fabio Rovai]
+
+question: >
+  Of the empirical studies that build a set of retracted works from an open register, how many took it
+  from a route that counts retraction notices as retracted works, how large is the notice share in each
+  such set, and how far does each study's headline result move when the notices are removed?
+
+mechanism:
+  field: "Crossref update-to: on a notice record it names the work the notice updates"
+  misreading: "treating a record that carries update-to label Retraction as itself retracted"
+  routes:
+    OA_FLAG_WINDOW:
+      description: "OpenAlex is_retracted, harvested while OpenAlex's default dataset used the Walden Crossref ingest rule"
+      evidence:
+        - "ourresearch/openalex-walden 7b5cbe2a (2025-05-22), notebooks/ingest/Crossref.py: is_retracted = update-to.label[0] == 'Retraction'"
+        - "ourresearch/openalex-walden 5f991233 (2025-09-12): widened to any update-to or updated-by label 'retraction'"
+        - "ourresearch/openalex-walden fe687fb4 (2026-11-15): update-to flags a record only when it names the record itself"
+        - "Walden made the OpenAlex default on or about 2025-11-04 (openalex-users group, J. Priem)"
+      window_primary: ["2025-11-01", "2026-11-15"]
+      window_sensitivity: ["2025-10-01", "2026-10-29"]
+    CR_FILTER_RECORD:
+      description: "Crossref works filter update-type:retraction (or update_type), keeping the DOI of each returned record rather than the update-to DOI"
+      window_primary: any
+    RW_NOTICE_COLUMN:
+      description: "Retraction Watch RetractionDOI used as the retracted work"
+      window_primary: any
+    PUBTYPE_NOTICE:
+      description: "PubMed or Europe PMC publication type 'Retraction of Publication' (or MeSH 'Retraction Notice') used as the retracted work"
+      window_primary: any
+
+population:
+  include:
+    - "empirical study (journal article, conference paper, preprint, report, or dataset with a descriptor) that builds a set of retracted works from one or more registers"
+    - "reports at least one quantitative result computed over that set"
+    - "first posted or published 2023-01-01 to 2026-12-20"
+  exclude:
+    - "retraction notices themselves, editorials and commentary without their own data, reviews that only cite other studies' numbers"
+    - "sets assembled by hand from journal websites with no register named"
+    - "studies whose only source is a commercial index (Web of Science, Scopus, Dimensions); counted in the census, outside reproduction"
+  duplicates: "a preprint and its published version are one study; the later version's method is coded"
+
+candidate_search:
+  run_once: true
+  cutoff: "2026-12-20"
+  sources:
+    europe_pmc: >
+      (TITLE:(retracted OR retraction OR retractions) OR ABSTRACT:(retracted OR retraction OR retractions))
+      AND (OpenAlex OR Crossref OR "Retraction Watch" OR "Retracted Publication")
+      AND FIRST_PDATE:[2023-01-01 TO 2026-12-20]
+      NOT PUB_TYPE:"Retraction of Publication" NOT PUB_TYPE:"Retracted Publication"
+    openalex: "five title_and_abstract.search phrase queries, as OPENALEX_QUERIES in paper/scripts/census_candidates.py (meta-research phrases: retracted papers/publications/articles/literature/studies/research/works/trials; post-retraction; Retraction Watch; retraction notices/rates/data/database/status/reasons, citations to retracted; retractions AND a register name); from_publication_date 2023-01-01; type not retraction; all pages. Replaces a single retracted|retraction|retractions query that matched over 76,000 works, beyond the 10,000-result paging cap"
+    arxiv: "abs:retracted OR abs:retraction OR abs:retractions; submitted 2023-01-01 to 2026-12-20"
+    datacite: "titles or descriptions matching retract*; publicationYear 2023-2026; resourceTypeGeneral Dataset, Text, Software"
+    crossref: "query.bibliographic 'retracted publications' and 'retraction'; from-pub-date 2023-01-01; first 2,000 by relevance per query; title must contain retract"
+    snowball: "studies citing Salami et al. (2026, OSF v5), Salami et al. (2024, MET-STI), Schneider et al. (2023) or Hauschke and Nazarovets (2025), run before registration; references of included studies, one round, after screening"
+  prefilter:
+    applied: "before stage 1, mechanically, by keep() in paper/scripts/census_candidates.py"
+    script_sha256: "98344cb8e0e5cd1aeb0d8e9393d85acb728e877644832f3a9e079ae328d8ce64"
+    drop: "notice-style titles: a notice word (retracted, retraction, withdrawn, erratum, correction, expression of concern, statement of retraction) followed by a colon, dash or quote; bracketed [Retracted] or [Retraction]; bare 'Retraction'; 'Retraction of <name> et al'"
+    keep: "titles or abstracts that treat retraction as a subject (retracted papers, publications, articles, literature; retractions; retraction rates, notices, data, database, Watch; post-retraction; citations to retracted); DataCite records also need a register name unless the title itself matches"
+    state_at_registration: "raw: europepmc 241, datacite 6,738, crossref 3,211, arxiv 927 (run 2026-12-20), openalex 3,486 and snowball_citing 45 (works citing the four seed papers; run 2026-12-21); 1,626 unique after pre-filter and merge (paper/census/candidates_merged.jsonl)"
+    candidates_sha256: "b486fd4b1c0ee4d19584b6b1764761fa533bfabf93863a8290fb3f1484c2a0cc"
+    seen_before_registration: "random samples of titles (under 200) to set the pre-filter; no methods section read"
+
+screening:
+  stage_1: "title and abstract against population.include"
+  stage_2: "methods section: code route, harvest date, public DOI list (yes/no, location), headline result"
+  route_codes:
+    RW_PAPER: "Retraction Watch OriginalPaperDOI (expected clean)"
+    RW_NOTICE_COLUMN: "exposed"
+    OA_FLAG_WINDOW: "OpenAlex is_retracted harvested inside window_primary (exposed)"
+    OA_FLAG_LEGACY: "OpenAlex is_retracted harvested before window_primary"
+    OA_FLAG_POSTFIX: "OpenAlex is_retracted harvested after window_primary"
+    CR_FILTER_RECORD: "exposed"
+    CR_UPDATE_TO: "Crossref update-to DOI read from notice records (expected clean)"
+    CR_UPDATED_BY: "Crossref updated-by on the work (expected clean)"
+    PUBTYPE_PAPER: "'Retracted Publication' (expected clean)"
+    PUBTYPE_NOTICE: "exposed"
+    COMMERCIAL: "Web of Science, Scopus, Dimensions only"
+    MIXED: "union of several routes; exposed if any component is exposed"
+    UNCLEAR: "route not determinable from the text"
+  harvest_date: "as stated; if absent, the first posting date, marked inferred"
+  coder: "one coder; every exposed code and a random 20% of the rest re-checked against the source text"
+
+measurements:
+  M1_exposure_share: "exposed studies / included studies with a route other than UNCLEAR"
+  M2_notice_share: "for each study with a public DOI list: share of its DOIs classed notice_only by paper/scripts/audit_prior.py (August 2026 snapshot classes)"
+  M3_headline_shift: >
+    for each exposed study with a public DOI list: the first quantitative claim about the retracted set in its abstract,
+    recomputed after removing notice_only DOIs; relative change |new - old| / old
+  M4_reconstructed_share: >
+    for exposed studies without a public list: the stated query rerun on our August 2026 snapshot
+    (OpenAlex) or on the Crossref harvest restricted to records created on or before the study's harvest date (Crossref)
+
+predictions:
+  known_before_registration:
+    note: "these ten were audited 18 Dec 2026 and are excluded from H1-H5; they are reported separately"
+    studies:
+      thornhill2026: {route: RW_PAPER, notice_only_pct: 0.0, retracted_work_pct: 99.97}
+      mohaselarjomandi2026: {route: RW_PAPER, notice_only_pct: 0.0, retracted_work_pct: 99.64}
+      joseph2026: {route: RW_PAPER, retracted_work_pct: 100.0}
+      ozturk2024: {route: RW_PAPER, retracted_work_pct: 99.97}
+      irwansyah2026: {route: RW_PAPER, notice_only_pct: 0.0, retracted_work_pct: 99.45}
+      peng2022: {route: RW_PAPER, notice_only_pct: 0.18, retracted_work_pct: 98.96}
+      serghiou2021: {route: RW_PAPER, notice_only_pct: 0.32, concern_or_correction_only_pct: 7.69}
+      salami2026_code: {route: CR_FILTER_RECORD, notice_only_pct: 63.07}
+      mira2026: {route: OA_FLAG_WINDOW, notice_only_pct: 25.65}
+      kim2026: {route: CR_UPDATED_BY, note: "method read, no list audited"}
+  H1: {statement: "M1 >= 15%", against_us_if: "M1 < 15%"}
+  H2: {statement: "median M2 over exposed studies with public lists >= 20%", against_us_if: "median < 20%"}
+  H3: {statement: "M3 >= 10% for at least half of exposed studies with public lists", against_us_if: "fewer than half"}
+  H4: {statement: "median M2 over RW_PAPER studies with public lists < 2%", against_us_if: "median >= 2%"}
+  H5: {statement: "median M2 over OA_FLAG_LEGACY studies with public lists < 5%", against_us_if: "median >= 5%", note: "tests whether the fault belongs to the window and not to OpenAlex in general"}
+  minimum_for_test: "H2-H5 are tested only with at least 3 studies in the group; otherwise reported as counts with no test"
+
+reporting:
+  - "every included study listed with its route code, harvest date, list availability, M2, M3 or M4"
+  - "studies are named; findings are stated as what the register returned, not as author error"
+  - "H1-H5 reported as met or not met whatever the outcome"
+
+order:
+  - "candidate search and pre-filter (all five sources done before registration)"
+  - "timestamp: this file committed and pushed to the public repository; the commit time is the registration time"
+  - "stage 1 and stage 2 screening, then M2-M4, only after the timestamp"
+  - "deviations logged in census/DEVIATIONS.log with date and reason"
