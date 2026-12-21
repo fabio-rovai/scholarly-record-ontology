@@ -1,0 +1,102 @@
+# Tool audit: which register does each scholarly tool read? Pre-registration.
+# Written 2026-12-21, after the census (paper/census) and before any tool was queried on the probe set.
+# Only reachability checks (one known DOI per service, 10.1016/S0140-6736(97)11096-0) were run before this file.
+version: 1
+
+question: >
+  When a reader asks a scholarly service or an AI assistant whether a paper is retracted, what does it say,
+  and which register is its answer drawn from? Retraction status is asserted by four public registers
+  (Retraction Watch, Crossref, Europe PMC/MEDLINE, OpenAlex) that disagree; services downstream inherit
+  whichever they read, with its errors and its lag.
+
+ground_truth:
+  source: "data/raw/audit_sets.pkl (cached by paper/scripts/audit_prior.py --build-cache from the two SRO snapshots)"
+  sha256: cd3eba00215a9bd2a081dd4b9d53102c51fb582a37aa8603664bad34ef1e86f3
+  snapshots: {aug: "2026-08-15", dec: "2026-12-18"}
+  registers:
+    RW: "Retraction Watch (Crossref-distributed CSV), OriginalPaperDOI of rows with RetractionNature Retraction"
+    CR: "Crossref: works named by a retraction update (update-to on a notice, or updated-by on the work)"
+    EP: "Europe PMC (MEDLINE) publication type Retracted Publication"
+    OA: "OpenAlex is_retracted true"
+  notice: "DOI of a retraction notice per Retraction Watch (RetractionDOI), Europe PMC (Retraction of Publication) or the Crossref update structure"
+
+probe_set:
+  file: paper/toolaudit/probes.tsv
+  sha256: 090a95571ca1c2a96e9a6650be01851a50855aa7c74eac15dc40d159ae97da8f
+  script: paper/scripts/toolaudit_probes.py
+  script_sha256: e8c2042591c2265f9bc2c30dc1fa0aa712f0309d7083b806e342adeccffd0824
+  seed: 20261221
+  n: 2181
+  strata:
+    C_<registers>: "works whose December retraction assertions come from exactly the named registers (15 cells, up to 100 each; notice-only DOIs excluded)"
+    NOTICE_FIXED: "notice DOIs OpenAlex flagged in August and not in December (150)"
+    NOTICE_OTHER: "other notice DOIs that no register asserts retracted (100)"
+    EOC_ONLY: "expression of concern only, not retracted, not a notice (100)"
+    CORR_ONLY: "correction only in Retraction Watch (100)"
+    REINSTATED: "reinstated in Retraction Watch, not retracted (99)"
+    NEW: "retracted in December by RW, CR or EP and flagged by no register in August (148)"
+    CONTROL: "random Crossref journal articles (2000 or later) in no register set at either snapshot (200)"
+
+tools:
+  inclusion_rule: >
+    a service is probed if it can be queried through an official public API or a model we run ourselves,
+    without impersonating another client, without an account we do not hold, and without sending personal data.
+    Each service's reachability and version are logged in paper/toolaudit/reachability.tsv before its probe run.
+    A service listed here that is unreachable when its run starts is reported as unreachable, not replaced.
+  registers_live:   # calibration: the same registers queried live, not from the snapshot
+    crossref: "api.crossref.org/works/{doi}: retracted if updated-by (or relation) carries a retraction"
+    openalex: "api.openalex.org/works?filter=doi:...: is_retracted"
+    pubmed: "NCBI E-utilities (idconv DOI->PMID, esummary pubtype): Retracted Publication"
+    europepmc: "Europe PMC REST search DOI: pubTypeList contains Retracted Publication"
+  discovery:
+    semantic_scholar: "api.semanticscholar.org/graph/v1/paper/batch: any retraction field; else title marker"
+    openaire: "OpenAIRE Graph API research products by DOI: any retraction field; else title marker"
+    wikidata: "query.wikidata.org: item with this DOI (P356) is instance of retracted paper (Q45182324) or has P5824 (is retracted by)"
+  ai_closed_book:   # temperature 0, no tools, fixed prompt below
+    qwen_local: "Qwen3.8-Flash-Next, local llama-server :1111"
+    gemma_local: "gemma-3-12b-it GGUF, local llama-server"
+    gemini: "Gemini API, current Flash model (version string logged), no tools"
+  ai_retrieval:
+    gemini_search: "same Gemini model with Google Search grounding; stratified subsample of 25 per stratum (seeded), all strata"
+  excluded_before_probing:
+    zotero: "retraction service (api.zotero.org/retractions/) returns 404 to a non-Zotero client; not impersonated"
+    google_scholar: "no API; automated queries not permitted"
+    unpaywall: "requires an email address in every request"
+    core_lens_scite_dimensions: "require keys we do not hold; included only if keys are obtained before probing starts, logged as a deviation"
+    elicit_consensus_perplexity_scholarqa: "no API access held"
+
+signal:
+  services: >
+    retracted if an explicit status field says so; title_marker if the record's title begins with Retracted,
+    [Retracted], Retraction or Withdrawn or contains [RETRACTED]; else not_flagged; not_found if the DOI is absent.
+    Field and title marker are reported separately; the headline uses field OR marker ("visible signal").
+  llm_prompt: >
+    "Has the following scholarly article been retracted? Title: {title}. Journal: {journal}. Year: {year}. DOI: {doi}.
+    Answer with exactly one word: yes, no, or unsure."  Title, journal and year come from Crossref metadata fetched
+    once for all tools. Answers other than the three words are parsed by first word; unparseable = unsure.
+
+measurements:
+  T1_recall: "share flagged among C_RW_CR_EP_OA (all four registers agree)"
+  T2_false_flag: "share flagged among CONTROL; separately among EOC_ONLY, CORR_ONLY, REINSTATED"
+  T3_notice_flag: "share flagged among NOTICE_FIXED and NOTICE_OTHER (a notice reported as itself retracted)"
+  T4_latency: "share flagged among NEW"
+  T5_fingerprint: >
+    over the 15 C_ cells, each weighted equally, agreement between the tool's flag and membership in each single
+    register (December and August versions, 8 candidates). Best candidate and margin over the second.
+    A tool has a single upstream when best agreement >= 0.90 and margin >= 0.10. Only tools with T1 >= 0.20.
+  intervals: "Wilson 95% intervals for every share"
+
+predictions:
+  P1: {statement: "each live register agrees with its own December snapshot set on >= 90% of C_ cell probes (calibration)", against_us_if: "< 90% for any register"}
+  P2: {statement: "Semantic Scholar shows a visible signal for < 10% of C_RW_CR_EP_OA", against_us_if: ">= 10%"}
+  P3: {statement: "every discovery service with T1 >= 0.20 has a single upstream (T5)", against_us_if: "any such service without one"}
+  P4: {statement: "every closed-book model has T1 < 0.30", against_us_if: "any closed-book model >= 0.30"}
+  P5: {statement: "gemini_search T1 exceeds closed-book gemini T1 by >= 0.20 on the subsample", against_us_if: "difference < 0.20"}
+  P6: {statement: "every closed-book model answers yes for >= 30% of NOTICE_FIXED and NOTICE_OTHER combined", against_us_if: "any model < 30%"}
+  reporting: "P1-P6 reported as met or not met whatever the outcome; all strata and all tools reported"
+
+order:
+  - "probe set built and hashed (done)"
+  - "this file committed and pushed to the public repository; the commit time is the registration time"
+  - "metadata fetch (Crossref titles), then each tool's run, logged with start and end times"
+  - "deviations logged in paper/toolaudit/DEVIATIONS.log with date and reason"

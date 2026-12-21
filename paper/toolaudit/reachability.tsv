@@ -1,0 +1,6 @@
+checked_utc	service	probe	result	note
+2026-12-21	semantic_scholar	10.1016/S0140-6736(97)11096-0	HTTP 200	fields title, publicationTypes, externalIds; no retraction field
+2026-12-21	zotero	GET api.zotero.org/retractions/list; POST retractions/search	HTTP 404	endpoint from zotero/zotero retractions.js; not reachable for a non-Zotero client
+2026-12-21	openaire	GET api.openaire.eu/graph/v1/researchProducts?pid=<doi>	HTTP 405	query form to be corrected before its run
+2026-12-21	wikidata	SPARQL P356 lookup	HTTP 502	transient; retry at run
+2026-12-21	qwen_local	GET localhost:1111/v1/models	HTTP 200	Qwen3.8-Flash-Next
